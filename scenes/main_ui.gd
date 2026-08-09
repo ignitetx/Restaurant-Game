@@ -1740,7 +1740,9 @@ func _build_order_pick_ingredient(box: VBoxContainer) -> void:
 			var standing: StandingOrder = GameState.business.get_standing_order(location.id, ingredient.id)
 			if standing:
 				var supplier: SupplierDef = Catalog.get_supplier(standing.supplier_id)
-				var supplier_name := supplier.name if supplier else standing.supplier_id
+				var supplier_name: String = standing.supplier_id
+				if supplier:
+					supplier_name = supplier.name
 				label = "%s\n%.0f %s/wk @ %s  (%s)\nOn hand: %.0f %s" % [
 					ingredient.name,
 					standing.qty_per_week,
