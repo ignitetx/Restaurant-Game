@@ -1542,7 +1542,9 @@ func _build_menu_recipe_detail(box: VBoxContainer) -> void:
 
 	var location := _current_location()
 	var item: MenuItemState = GameState.business.menu.get(_menu_detail_recipe_id, null)
-	var price := item.price if item else recipe.default_price
+	var price: float = recipe.default_price
+	if item:
+		price = item.price
 
 	var back := UiKit.make_ghost_button("Back to Menu", 52)
 	back.pressed.connect(func():
@@ -1615,9 +1617,9 @@ func _open_order_for_ingredient(ingredient_id: String) -> void:
 	_order_ingredient_id = ingredient_id
 	var location := _current_location()
 	var existing: StandingOrder = null
-	if location:
+	if location != null:
 		existing = GameState.business.get_standing_order(location.id, ingredient_id)
-	if existing:
+	if existing != null:
 		_order_supplier_id = existing.supplier_id
 		_order_qty = existing.qty_per_week
 		_order_step = 2
@@ -1722,8 +1724,9 @@ func _build_order_pick_ingredient(box: VBoxContainer) -> void:
 	var location := _current_location()
 	var weekly_total := 0.0
 	if location:
-		for standing in GameState.business.standing_orders_for(location.id):
-			weekly_total += standing.weekly_total()
+		for standing_any in GameState.business.standing_orders_for(location.id):
+			var standing_order: StandingOrder = standing_any
+			weekly_total += standing_order.weekly_total()
 		if weekly_total > 0.0:
 			box.add_child(_lbl(
 				"Active weekly spend: %s" % UiKit.money(weekly_total),
@@ -1732,9 +1735,10 @@ func _build_order_pick_ingredient(box: VBoxContainer) -> void:
 				true
 			))
 
-	for ingredient in ingredients:
+	for ingredient_any in ingredients:
+		var ingredient: IngredientDef = ingredient_any
 		var on_hand := 0.0
-		var label := ingredient.name
+		var label: String = ingredient.name
 		if location:
 			on_hand = location.stock_qty(ingredient.id)
 			var standing: StandingOrder = GameState.business.get_standing_order(location.id, ingredient.id)
@@ -1760,10 +1764,9 @@ func _build_order_pick_ingredient(box: VBoxContainer) -> void:
 			_order_ingredient_id = ingredient_id
 			_order_supplier_id = ""
 			var existing: StandingOrder = null
-			var loc := _current_location()
-			if loc:
-				existing = GameState.business.get_standing_order(loc.id, ingredient_id)
-			if existing:
+			if not _viewing_location_id.is_empty():
+				existing = GameState.business.get_standing_order(_viewing_location_id, ingredient_id)
+			if existing != null:
 				_order_supplier_id = existing.supplier_id
 				_order_qty = existing.qty_per_week
 				_order_step = 2
@@ -1794,8 +1797,9 @@ func _build_order_pick_supplier(box: VBoxContainer) -> void:
 		box.add_child(_lbl("No suppliers will take your order at this credit score.", UiKit.FONT_BODY, UiKit.COLOR_WARN))
 		return
 
-	for supplier in vendors:
-		var sample := GameState.quote_ingredient_order(supplier.id, ingredient.id, 40.0)
+	for vendor_any in vendors:
+		var supplier: SupplierDef = vendor_any
+		var sample: Dictionary = GameState.quote_ingredient_order(supplier.id, ingredient.id, 40.0)
 		var btn := _btn(
 			"%s\nPay terms: %d days\nSample 40 %s/wk: %s (%s each)" % [
 				supplier.name,
@@ -2048,7 +2052,8 @@ func _on_starter_pack() -> void:
 	if ingredients.is_empty():
 		_toast.text = "No menu ingredients to order."
 		return
-	for ingredient in ingredients:
+	for ingredient_any in ingredients:
+		var ingredient: IngredientDef = ingredient_any
 		GameState.set_weekly_order(location.id, supplier.id, ingredient.id, 40.0)
 	GameState.save_game()
 	_toast.text = "Starter weekly orders set (40/wk of each menu ingredient)."
