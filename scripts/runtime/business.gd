@@ -13,6 +13,7 @@ var menu: Dictionary = {} # recipe_id -> MenuItemState
 var payables: Array = [] # Payable
 var loans: Array = [] # Loan
 var pending_deliveries: Array = [] # PendingDelivery
+var standing_orders: Array = [] # StandingOrder — weekly ingredient schedules
 var next_entity_id: int = 1
 var late_payroll_weeks: int = 0
 var game_started: bool = false
@@ -106,6 +107,9 @@ func to_dict() -> Dictionary:
 	var deliveries_data: Array = []
 	for delivery in pending_deliveries:
 		deliveries_data.append(delivery.to_dict())
+	var standing_data: Array = []
+	for order in standing_orders:
+		standing_data.append(order.to_dict())
 	return {
 		"restaurant_name": restaurant_name,
 		"color_theme_id": color_theme_id,
@@ -119,6 +123,7 @@ func to_dict() -> Dictionary:
 		"payables": payables_data,
 		"loans": loans_data,
 		"pending_deliveries": deliveries_data,
+		"standing_orders": standing_data,
 		"next_entity_id": next_entity_id,
 		"late_payroll_weeks": late_payroll_weeks,
 		"game_started": game_started,
@@ -155,4 +160,22 @@ static func from_dict(data: Dictionary) -> Business:
 	business.pending_deliveries.clear()
 	for delivery_data in data.get("pending_deliveries", []):
 		business.pending_deliveries.append(PendingDelivery.from_dict(delivery_data))
+	business.standing_orders.clear()
+	for order_data in data.get("standing_orders", []):
+		business.standing_orders.append(StandingOrder.from_dict(order_data))
 	return business
+
+
+func get_standing_order(location_id: String, ingredient_id: String) -> StandingOrder:
+	for order in standing_orders:
+		if order.location_id == location_id and order.ingredient_id == ingredient_id and order.active:
+			return order
+	return null
+
+
+func standing_orders_for(location_id: String) -> Array:
+	var result: Array = []
+	for order in standing_orders:
+		if order.location_id == location_id and order.active:
+			result.append(order)
+	return result

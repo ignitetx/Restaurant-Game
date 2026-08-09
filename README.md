@@ -2,7 +2,7 @@
 
 A 2D restaurant business simulation built in **Godot 4** + **GDScript**.
 
-You run a restaurant like a real operator: lease and build out locations, unlock recipes, buy ingredients on supplier credit terms, hire cooks/waiters, manage payables, and grow popularity — or slowly collapse when credit, stock, and staff dry up.
+You run a restaurant like a real operator: lease and build out locations, unlock recipes, schedule weekly ingredient orders on supplier credit terms, hire cooks/waiters, manage payables, and grow popularity — or slowly collapse when credit, stock, and staff dry up.
 
 ## Requirements
 
@@ -20,22 +20,22 @@ You run a restaurant like a real operator: lease and build out locations, unlock
 
 1. Start screen → **Open New Restaurant** (or **Open Saved Restaurant**)
 2. Name the restaurant, pick theme + logo, start with a **$100,000 loan**
-3. Home screen: tap the date to advance the day; open a location or **Open New Location**
-4. Inside a location: Menu, Storage, Order Ingredients, Payables, Employees, Finances/Loans
-5. Order starter stock, finish buildout, open the location, then run the business
+3. Home screen: tap the week/date chip to **Advance Week**; open a location or **Open New Location**
+4. Inside a location: Menu, Storage, Weekly Orders, Payables, Employees, Finances/Loans
+5. Set weekly ingredient schedules (amount/week at a locked unit price), finish buildout, open the location, then run the business
 
 ## Core systems already wired
 
 | System | Behavior |
 |--------|----------|
-| Time | Player acts, then **Advance Day** |
+| Time | Player acts, then **Advance Week** (simulates 7 days under the hood) |
 | Payroll | Created Fridays, due next Friday |
 | Rent | Monthly payable per location |
 | Loans | Monthly repayment payables |
-| Ingredients | BOM consumption, spoilage by ingredient, supplier terms 5–30 days |
+| Ingredients | Weekly standing orders (X/wk at $X), BOM consumption, spoilage, supplier terms 5–30 days |
 | Recipes | Starter 3, purchase, create, cook-taught |
 | Labor | Owner = avg cook + waiter at $0; hired staff add tick/service capacity |
-| Popularity | Per location; drives daily demand |
+| Popularity | Per location; drives demand across the week |
 | Credit | Business-wide; gates suppliers/hiring quality |
 | Failure | Soft death spiral + eviction after rent 3 months past due |
 
@@ -47,7 +47,7 @@ scenes/               # Main UI shell
 scripts/
   autoload/           # Catalog, GameState
   data/               # Static definition classes
-  runtime/            # Live business objects
+  runtime/            # Live business objects (incl. StandingOrder)
   systems/            # Inventory + day resolver
 ```
 
@@ -55,6 +55,5 @@ scripts/
 
 - Richer recipe creator UI
 - Location map view
-- Save/load
 - Balance pass on ticks, demand, wages, spoilage
 - Android export smoke test

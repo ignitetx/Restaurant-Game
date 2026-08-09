@@ -2,7 +2,10 @@ extends Node
 
 signal state_changed
 signal day_advanced(report: Dictionary)
+signal week_advanced(report: Dictionary)
 signal message_emitted(text: String)
+
+const DAYS_PER_WEEK := 7
 
 const SAVE_PATH := "user://restaurant_save.json"
 
@@ -405,21 +408,31 @@ func pending_ordered_qty(location_id: String, ingredient_id: String) -> float:
 	return total
 
 
-func order_ingredients(location_id: String, supplier_id: String, ingredient_id: String, qty: float) -> bool:
+func order_ingredients(
+	location_id: String,
+	supplier_id: String,
+	ingredient_id: String,
+	qty: float,
+	unit_cost_override: float = -1.0,
+	silent: bool = false
+) -> bool:
 	var location := business.get_location(location_id)
 	var supplier: SupplierDef = Catalog.get_supplier(supplier_id)
 	var ingredient: IngredientDef = Catalog.get_ingredient(ingredient_id)
 	if location == null or supplier == null or ingredient == null:
 		return false
 	if not supplier.accepts_credit(business.credit_score):
-		_emit_message("%s refused the order (credit too low)." % supplier.name)
+		if not silent:
+			_emit_message("%s refused the order (credit too low)." % supplier.name)
 		return false
 	var quote := quote_ingredient_order(supplier_id, ingredient_id, qty)
 	if quote.is_empty():
 		return false
 	var unit_cost := float(quote["unit_cost"])
-	var total := float(quote["total"])
+	if unit_cost_override >= 0.0:
+		unit_cost = snappedf(unit_cost_override, 0.01)
 	qty = float(quote["qty"])
+	var total := snappedf(unit_cost * qty, 0.01)
 
 	var line := {
 		"ingredient_id": ingredient.id,
@@ -459,15 +472,108 @@ func order_ingredients(location_id: String, supplier_id: String, ingredient_id: 
 	delivery.ingredient_id = ingredient.id
 	delivery.qty = qty
 	delivery.unit_cost = unit_cost
-	delivery.arrives_day = business.current_day + int(quote["arrives_in_days"])
+	# Weekly schedules land early in the week so stock is usable that period.
+	delivery.arrives_day = business.current_day + (1 if unit_cost_override >= 0.0 else int(quote["arrives_in_days"]))
 	business.pending_deliveries.append(delivery)
 
+	if not silent:
+		_emit_message(
+			"Ordered %s x%.0f from %s ($%.2f, arrives in %d days). Payable total: $%.2f."
+			% [ingredient.name, qty, supplier.name, total, delivery.arrives_day - business.current_day, payable.amount]
+		)
+		state_changed.emit()
+	return true
+
+
+func set_weekly_order(location_id: String, supplier_id: String, ingredient_id: String, qty_per_week: float) -> bool:
+	var location := business.get_location(location_id)
+	var supplier: SupplierDef = Catalog.get_supplier(supplier_id)
+	var ingredient: IngredientDef = Catalog.get_ingredient(ingredient_id)
+	if location == null or supplier == null or ingredient == null:
+		return false
+	if not supplier.accepts_credit(business.credit_score):
+		_emit_message("%s refused the weekly schedule (credit too low)." % supplier.name)
+		return false
+	var quote := quote_ingredient_order(supplier_id, ingredient_id, qty_per_week)
+	if quote.is_empty():
+		return false
+	qty_per_week = float(quote["qty"])
+	var unit_cost := float(quote["unit_cost"])
+	var existing := business.get_standing_order(location_id, ingredient_id)
+	if existing:
+		existing.supplier_id = supplier.id
+		existing.qty_per_week = qty_per_week
+		existing.unit_cost = unit_cost
+		existing.active = true
+	else:
+		var order := StandingOrder.new()
+		order.id = business.make_id("weekly")
+		order.location_id = location.id
+		order.supplier_id = supplier.id
+		order.ingredient_id = ingredient.id
+		order.qty_per_week = qty_per_week
+		order.unit_cost = unit_cost
+		order.active = true
+		business.standing_orders.append(order)
 	_emit_message(
-		"Ordered %s x%.0f from %s ($%.2f, arrives in %d days). Payable total: $%.2f."
-		% [ingredient.name, qty, supplier.name, total, int(quote["arrives_in_days"]), payable.amount]
+		"Weekly order set: %s x%.0f/wk from %s at $%.2f each ($%.2f/wk)."
+		% [ingredient.name, qty_per_week, supplier.name, unit_cost, unit_cost * qty_per_week]
 	)
 	state_changed.emit()
 	return true
+
+
+func cancel_weekly_order(location_id: String, ingredient_id: String) -> bool:
+	var kept: Array = []
+	var removed := false
+	var ingredient_name := ingredient_id
+	var ingredient: IngredientDef = Catalog.get_ingredient(ingredient_id)
+	if ingredient:
+		ingredient_name = ingredient.name
+	for order in business.standing_orders:
+		if order.location_id == location_id and order.ingredient_id == ingredient_id:
+			removed = true
+			continue
+		kept.append(order)
+	if not removed:
+		return false
+	business.standing_orders = kept
+	_emit_message("Cancelled weekly order for %s." % ingredient_name)
+	state_changed.emit()
+	return true
+
+
+func place_weekly_standing_orders() -> Array:
+	var events: Array = []
+	var placed := 0
+	var failed := 0
+	for order in business.standing_orders:
+		if not order.active or order.qty_per_week <= 0.0:
+			continue
+		var ok := order_ingredients(
+			order.location_id,
+			order.supplier_id,
+			order.ingredient_id,
+			order.qty_per_week,
+			order.unit_cost,
+			true
+		)
+		var ingredient: IngredientDef = Catalog.get_ingredient(order.ingredient_id)
+		var name := ingredient.name if ingredient else order.ingredient_id
+		if ok:
+			placed += 1
+			events.append(
+				"Weekly delivery queued: %s x%.0f @ $%.2f ($%.2f)."
+				% [name, order.qty_per_week, order.unit_cost, order.weekly_total()]
+			)
+		else:
+			failed += 1
+			events.append("Weekly order blocked for %s (credit/supplier)." % name)
+	if placed > 0:
+		events.append("Placed %d weekly standing order(s)." % placed)
+	if failed > 0:
+		events.append("%d weekly standing order(s) failed." % failed)
+	return events
 
 
 func _find_open_ingredient_payable(location_id: String, supplier_id: String) -> Payable:
@@ -630,36 +736,180 @@ func advance_day() -> Dictionary:
 	return last_day_report
 
 
+func advance_week() -> Dictionary:
+	if not business.game_started:
+		_emit_message("Start a new game first.")
+		return {}
+
+	var week_start_day := business.current_day
+	var week_num := business.week_number()
+	var starting_cash := float(day_ledger.get("starting_cash", business.cash))
+	_reset_day_ledger(starting_cash)
+
+	var week_report := {
+		"period": "week",
+		"week": week_num,
+		"day_started": week_start_day,
+		"events": [],
+		"location_reports": {},
+		"days": [],
+	}
+
+	var standing_events := place_weekly_standing_orders()
+	for event in standing_events:
+		week_report["events"].append(event)
+
+	var income_total := 0.0
+	for _i in DAYS_PER_WEEK:
+		var day_report := DayResolver.advance_day(business, Catalog)
+		week_report["days"].append({
+			"day": int(day_report.get("day", business.current_day)),
+			"weekday": String(day_report.get("weekday", "")),
+		})
+		for event in day_report.get("events", []):
+			week_report["events"].append(event)
+		_merge_location_reports(week_report["location_reports"], day_report.get("location_reports", {}))
+		for loc_id in day_report.get("location_reports", {}).keys():
+			var lr: Dictionary = day_report["location_reports"][loc_id]
+			income_total += float(lr.get("revenue", 0.0))
+
+	day_ledger["income"] = snappedf(income_total, 0.01)
+	week_report["day"] = business.current_day
+	week_report["weekday"] = business.weekday_name()
+	week_report["week_ended"] = business.week_number()
+	week_report["summary"] = _build_week_summary(week_report)
+	week_report["cashflow"] = {
+		"starting_cash": starting_cash,
+		"loans_funded": float(day_ledger.get("loans_funded", 0.0)),
+		"income": float(day_ledger.get("income", 0.0)),
+		"buildout_cost": float(day_ledger.get("buildout_cost", 0.0)),
+		"payables_paid": float(day_ledger.get("payables_paid", 0.0)),
+		"ending_cash": snappedf(business.cash, 0.01),
+	}
+	week_report["cash"] = business.cash
+	week_report["credit_score"] = business.credit_score
+
+	for loc_id in week_report["location_reports"].keys():
+		var location := business.get_location(String(loc_id))
+		if location:
+			location.last_day_report = (week_report["location_reports"][loc_id] as Dictionary).duplicate(true)
+
+	_update_recent_recipe_sales(week_report)
+	week_report["stock_alerts"] = build_stock_alerts()
+	last_day_report = week_report
+	day_advanced.emit(week_report)
+	week_advanced.emit(week_report)
+	_reset_day_ledger(business.cash)
+	save_game()
+	state_changed.emit()
+	return week_report
+
+
+func _merge_location_reports(into: Dictionary, day_reports: Dictionary) -> void:
+	for loc_id in day_reports.keys():
+		var src: Dictionary = day_reports[loc_id]
+		if not into.has(loc_id):
+			into[loc_id] = {
+				"location_id": src.get("location_id", loc_id),
+				"location_name": src.get("location_name", ""),
+				"is_open": src.get("is_open", false),
+				"spoiled_value": 0.0,
+				"customers": 0,
+				"demand": 0,
+				"served": 0,
+				"unserved_ingredients": 0,
+				"revenue": 0.0,
+				"cook_ticks_used": 0,
+				"cook_ticks_available": 0,
+				"stockouts": 0,
+				"popularity": float(src.get("popularity", 50.0)),
+				"served_by_recipe": {},
+				"unavailable_recipes": [],
+			}
+		var dst: Dictionary = into[loc_id]
+		dst["is_open"] = bool(src.get("is_open", dst["is_open"]))
+		dst["spoiled_value"] = snappedf(float(dst["spoiled_value"]) + float(src.get("spoiled_value", 0.0)), 0.01)
+		dst["customers"] = int(dst["customers"]) + int(src.get("customers", src.get("demand", 0)))
+		dst["demand"] = int(dst["demand"]) + int(src.get("demand", 0))
+		dst["served"] = int(dst["served"]) + int(src.get("served", 0))
+		dst["unserved_ingredients"] = int(dst["unserved_ingredients"]) + int(src.get("unserved_ingredients", 0))
+		dst["revenue"] = snappedf(float(dst["revenue"]) + float(src.get("revenue", 0.0)), 0.01)
+		dst["cook_ticks_used"] = int(dst["cook_ticks_used"]) + int(src.get("cook_ticks_used", 0))
+		dst["cook_ticks_available"] = int(dst["cook_ticks_available"]) + int(src.get("cook_ticks_available", 0))
+		dst["stockouts"] = int(dst["stockouts"]) + int(src.get("stockouts", 0))
+		dst["popularity"] = float(src.get("popularity", dst["popularity"]))
+		var by_recipe: Dictionary = dst["served_by_recipe"]
+		var src_by: Dictionary = src.get("served_by_recipe", {})
+		for recipe_id in src_by.keys():
+			by_recipe[recipe_id] = int(by_recipe.get(recipe_id, 0)) + int(src_by[recipe_id])
+		var unavailable: Array = dst["unavailable_recipes"]
+		for recipe_id in src.get("unavailable_recipes", []):
+			if recipe_id not in unavailable:
+				unavailable.append(recipe_id)
+
+
+func _build_week_summary(week_report: Dictionary) -> Dictionary:
+	var weekly_payroll := 0.0
+	var monthly_rent := 0.0
+	for location in business.locations:
+		for employee in location.staff:
+			if employee.is_owner:
+				continue
+			weekly_payroll += employee.weekly_wage
+		var facility: FacilityDef = Catalog.get_facility(location.facility_id)
+		if facility:
+			monthly_rent += facility.monthly_rent
+	var payables_total := 0.0
+	var past_due_total := 0.0
+	for payable in business.open_payables():
+		payables_total += payable.amount
+		if payable.status == Payable.Status.PAST_DUE:
+			past_due_total += payable.amount
+	return {
+		"completed_week": int(week_report.get("week", business.week_number())),
+		"completed_day": int(week_report.get("day", business.current_day)),
+		"weekday": String(week_report.get("weekday", business.weekday_name())),
+		"projected_weekly_payroll": snappedf(weekly_payroll, 0.01),
+		"projected_weekly_rent": snappedf(monthly_rent / 4.0, 0.01),
+		"projected_weekly_expenses": snappedf(weekly_payroll + monthly_rent / 4.0, 0.01),
+		"payables_total": snappedf(payables_total, 0.01),
+		"past_due_total": snappedf(past_due_total, 0.01),
+	}
+
+
 
 func _update_recent_recipe_sales(report: Dictionary) -> void:
-	var sold_today: Dictionary = {}
+	var sold_period: Dictionary = {}
 	for loc_id in report.get("location_reports", {}).keys():
 		var lr: Dictionary = report["location_reports"][loc_id]
 		var by_recipe: Dictionary = lr.get("served_by_recipe", {})
 		for recipe_id in by_recipe.keys():
 			var key := String(recipe_id)
-			sold_today[key] = int(sold_today.get(key, 0)) + int(by_recipe[recipe_id])
+			sold_period[key] = int(sold_period.get(key, 0)) + int(by_recipe[recipe_id])
 	for recipe_id in business.menu.keys():
 		var item: MenuItemState = business.menu[recipe_id]
 		if not item.unlocked:
 			continue
-		var count := int(sold_today.get(String(recipe_id), 0))
+		var count := int(sold_period.get(String(recipe_id), 0))
 		item.recent_daily_sold.append(count)
+		# Keep last 1–2 periods (weeks) for stock planning.
 		while item.recent_daily_sold.size() > 2:
 			item.recent_daily_sold.remove_at(0)
 
 
-func recipe_two_day_servings(recipe_id: String) -> int:
+func recipe_week_servings(recipe_id: String) -> int:
 	if not business.menu.has(recipe_id):
 		return 0
 	var item: MenuItemState = business.menu[recipe_id]
-	var total := 0
-	for entry in item.recent_daily_sold:
-		total += int(entry)
-	# If we only have one day of history, project a second similar day.
-	if item.recent_daily_sold.size() == 1:
-		total *= 2
-	return total
+	if item.recent_daily_sold.is_empty():
+		return 0
+	# Prefer the most recent completed week/period.
+	return int(item.recent_daily_sold[item.recent_daily_sold.size() - 1])
+
+
+func recipe_two_day_servings(recipe_id: String) -> int:
+	# Legacy helper — weekly cadence uses last period servings as the planning baseline.
+	return recipe_week_servings(recipe_id)
 
 
 func build_stock_alerts() -> Dictionary:
@@ -681,7 +931,7 @@ func build_stock_alerts() -> Dictionary:
 					"recipe_name": recipe.name,
 				})
 				continue
-			var servings := recipe_two_day_servings(recipe.id)
+			var servings := recipe_week_servings(recipe.id)
 			if servings <= 0:
 				continue
 			var missing: Array = []
@@ -689,13 +939,18 @@ func build_stock_alerts() -> Dictionary:
 				var ingredient_id := String(component.get("ingredient_id", ""))
 				var need := float(component.get("qty", 0.0)) * float(servings)
 				var on_hand: float = location.stock_qty(ingredient_id)
-				if on_hand + 0.001 < need:
+				var incoming := pending_ordered_qty(location.id, ingredient_id)
+				# Standing weekly qty also covers next week's plan.
+				var standing := business.get_standing_order(location.id, ingredient_id)
+				var standing_qty := standing.qty_per_week if standing else 0.0
+				if on_hand + incoming + standing_qty + 0.001 < need:
 					var ingredient: IngredientDef = Catalog.get_ingredient(ingredient_id)
 					missing.append({
 						"ingredient_id": ingredient_id,
 						"ingredient_name": ingredient.name if ingredient else ingredient_id,
 						"unit": ingredient.unit if ingredient else "",
 						"on_hand": snappedf(on_hand, 0.1),
+						"need_for_week": snappedf(need, 0.1),
 						"need_for_2_days": snappedf(need, 0.1),
 					})
 			if not missing.is_empty():
@@ -704,6 +959,7 @@ func build_stock_alerts() -> Dictionary:
 					"location_name": location.display_name,
 					"recipe_id": recipe.id,
 					"recipe_name": recipe.name,
+					"servings_week": servings,
 					"servings_2_days": servings,
 					"missing": missing,
 				})
