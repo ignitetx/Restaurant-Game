@@ -1649,14 +1649,17 @@ func _build_storage() -> void:
 
 	for ingredient_id in totals.keys():
 		var ingredient: IngredientDef = Catalog.get_ingredient(ingredient_id)
-		var name := ingredient.name if ingredient else String(ingredient_id)
-		var unit := ingredient.unit if ingredient else ""
+		var ingredient_name: String = String(ingredient_id)
+		var unit: String = ""
+		if ingredient:
+			ingredient_name = ingredient.name
+			unit = ingredient.unit
 		var data: Dictionary = totals[ingredient_id]
 		var card := UiKit.make_card()
 		box.add_child(card)
 		var card_box := UiKit.make_vbox(4)
 		card.add_child(card_box)
-		card_box.add_child(_lbl(name, UiKit.FONT_CARD, UiKit.COLOR_TEXT, true))
+		card_box.add_child(_lbl(ingredient_name, UiKit.FONT_CARD, UiKit.COLOR_TEXT, true))
 		card_box.add_child(_lbl(
 			"%.1f %s\nValue %s  •  Expires day %d" % [
 				float(data["qty"]), unit, UiKit.money(float(data["value"])), int(data["soonest"])
