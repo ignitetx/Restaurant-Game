@@ -91,6 +91,7 @@ func _ready() -> void:
 	resized.connect(_on_root_resized)
 	GameState.state_changed.connect(_on_state_changed)
 	GameState.message_emitted.connect(_on_message)
+	GameState.week_advanced.connect(_on_week_advanced)
 	GameState.day_advanced.connect(_on_day_advanced)
 
 	_page_width = UiKit.content_width_for(self)
@@ -128,7 +129,14 @@ func _on_message(text: String) -> void:
 	_toast.text = UiKit.wrap_text(text, maxf(220.0, _page_width), UiKit.FONT_MUTED)
 
 
+func _on_week_advanced(report: Dictionary) -> void:
+	_day_summary_report = report.duplicate(true)
+
+
 func _on_day_advanced(report: Dictionary) -> void:
+	# Prefer week reports when both fire; day-only advances still update summary.
+	if String(report.get("period", "")) == "week":
+		return
 	_day_summary_report = report.duplicate(true)
 
 
@@ -574,7 +582,7 @@ func _anchor_box(parent: Control, left: float, top: float, right: float, bottom:
 	return box
 
 
-func _office_daily_income() -> float:
+func _office_weekly_income() -> float:
 	var total := 0.0
 	var report: Dictionary = GameState.last_day_report
 	var loc_reports: Dictionary = report.get("location_reports", {})
@@ -586,10 +594,14 @@ func _office_daily_income() -> float:
 	return snappedf(total, 0.01)
 
 
+func _office_daily_income() -> float:
+	return _office_weekly_income()
+
+
 func _add_office_top_hud(host: Control) -> void:
 	var b := GameState.business
 	var cash := float(GameState.finance_summary().get("cash", b.cash))
-	var income := _office_daily_income()
+	var income := _office_weekly_income()
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -647,24 +659,24 @@ func _add_office_top_hud(host: Control) -> void:
 	_office_income_label.add_theme_color_override("font_color", Color("E6C35C"))
 	income_col.add_child(_office_income_label)
 	var income_cap := Label.new()
-	income_cap.text = "DAILY INCOME"
+	income_cap.text = "WEEKLY INCOME"
 	income_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	income_cap.add_theme_font_size_override("font_size", 14)
 	income_cap.add_theme_color_override("font_color", Color("E6C35C"))
 	income_col.add_child(income_cap)
 
 	var day_btn := Button.new()
-	day_btn.text = b.format_calendar_date()
+	day_btn.text = "W%d\n%s" % [b.week_number(), b.format_calendar_date()]
 	day_btn.custom_minimum_size = Vector2(150, 56)
 	_style_office_chip(day_btn, Color("C9A46A"), Color("1B1410"))
-	day_btn.add_theme_font_size_override("font_size", 13)
-	day_btn.pressed.connect(_on_advance_day)
+	day_btn.add_theme_font_size_override("font_size", 12)
+	day_btn.pressed.connect(_on_advance_week)
 	row.add_child(day_btn)
 
 
 func _add_office_overview(stage: Control) -> void:
 	var b := GameState.business
-	var income := _office_daily_income()
+	var income := _office_weekly_income()
 	var employees := 0
 	var rating := 0.0
 	var rating_n := 0
@@ -695,14 +707,14 @@ func _add_office_overview(stage: Control) -> void:
 	panel.add_child(box)
 
 	var title := Label.new()
-	title.text = "COMPANY OVERVIEW\nTODAY"
+	title.text = "COMPANY OVERVIEW\nTHIS WEEK"
 	title.add_theme_font_size_override("font_size", 15)
 	title.add_theme_color_override("font_color", Color("E8D7B0"))
 	box.add_child(title)
 
 	var rows := [
 		{"label": "Total Revenue", "value": UiKit.money(income), "color": Color("7DDA8A"), "icon": "res://assets/ui/icons/gold_dollar.png"},
-		{"label": "Daily Income", "value": UiKit.money(income), "color": Color("E6C35C"), "icon": "res://assets/ui/icons/growth.png"},
+		{"label": "Weekly Income", "value": UiKit.money(income), "color": Color("E6C35C"), "icon": "res://assets/ui/icons/growth.png"},
 		{"label": "Customer Rating", "value": "%.0f%%" % rating_pct, "color": Color("F0A35E"), "icon": "res://assets/ui/icons/rating.png"},
 		{"label": "Employees", "value": str(employees), "color": Color("D6D3D1"), "icon": "res://assets/ui/icons/staff.png"},
 		{"label": "Locations", "value": str(b.locations.size()), "color": Color("D6D3D1"), "icon": "res://assets/ui/icons/pin.png"},
@@ -1019,7 +1031,7 @@ func _build_computer() -> void:
 		{"title": "Location Hub", "screen": Screen.LOCATION_HUB},
 		{"title": "Menu", "screen": Screen.MENU},
 		{"title": "Storage / Inventory", "screen": Screen.STORAGE},
-		{"title": "Order Ingredients", "screen": Screen.ORDER, "reset_order": true},
+		{"title": "Weekly Orders", "screen": Screen.ORDER, "reset_order": true},
 		{"title": "Payables", "screen": Screen.PAYABLES},
 		{"title": "Employees", "screen": Screen.EMPLOYEES},
 		{"title": "Finances", "screen": Screen.FINANCES},
@@ -1036,8 +1048,8 @@ func _build_computer() -> void:
 		)
 		box.add_child(btn)
 
-	var day_btn := _btn("Advance Day", true, 68)
-	day_btn.pressed.connect(_on_advance_day)
+	var day_btn := _btn("Advance Week", true, 68)
+	day_btn.pressed.connect(_on_advance_week)
 	box.add_child(day_btn)
 
 	var save_btn := UiKit.make_ghost_button("Save Game")
@@ -1083,8 +1095,8 @@ func _open_location(location_id: String) -> void:
 	_open(Screen.LOCATION_HUB)
 
 
-func _on_advance_day() -> void:
-	var report := GameState.advance_day()
+func _on_advance_week() -> void:
+	var report := GameState.advance_week()
 	if report.is_empty():
 		return
 	_day_summary_report = report.duplicate(true)
@@ -1094,6 +1106,10 @@ func _on_advance_day() -> void:
 	if unavailable_n > 0 or low_n > 0:
 		_on_message("Stock alerts: %d unavailable, %d low on ingredients." % [unavailable_n, low_n])
 	_open(Screen.DAY_SUMMARY, true)
+
+
+func _on_advance_day() -> void:
+	_on_advance_week()
 
 
 func _close_day_summary() -> void:
@@ -1149,14 +1165,14 @@ func _append_stock_alert_section(cash_box: VBoxContainer, report: Dictionary) ->
 			parts.append("%s %.1f/%s" % [
 				String(miss.get("ingredient_name", "Item")),
 				float(miss.get("on_hand", 0.0)),
-				str(float(miss.get("need_for_2_days", 0.0))),
+				str(float(miss.get("need_for_week", miss.get("need_for_2_days", 0.0)))),
 			])
 		var detail := ", ".join(parts)
 		var line := _lbl(
-			"Low stock: %s at %s (need ~%d servings / 2 days)%s" % [
+			"Low stock: %s at %s (need ~%d servings / week)%s" % [
 				String(entry.get("recipe_name", "Item")),
 				String(entry.get("location_name", "Location")),
-				int(entry.get("servings_2_days", 0)),
+				int(entry.get("servings_week", entry.get("servings_2_days", 0))),
 				("\n" + detail) if not detail.is_empty() else "",
 			],
 			UiKit.FONT_BODY,
@@ -1176,8 +1192,10 @@ func _build_day_summary() -> void:
 		report = GameState.last_day_report
 	var summary: Dictionary = report.get("summary", {})
 	var cashflow: Dictionary = report.get("cashflow", {})
-	var day_num := int(summary.get("completed_day", maxi(1, GameState.business.current_day - 1)))
+	var day_num := int(summary.get("completed_day", maxi(1, GameState.business.current_day)))
+	var week_num := int(summary.get("completed_week", GameState.business.week_number()))
 	var date_label := GameState.business.format_calendar_date(day_num)
+	var is_week := String(report.get("period", "")) == "week" or summary.has("completed_week")
 
 	var total_customers := 0
 	var total_meals := 0
@@ -1237,7 +1255,20 @@ func _build_day_summary() -> void:
 	scroll.add_child(box)
 
 	box.add_child(_lbl(date_label, UiKit.FONT_TITLE, UiKit.COLOR_HEADER, true))
-	box.add_child(_lbl("Day %d results" % day_num, UiKit.FONT_BODY, UiKit.COLOR_MUTED))
+	if is_week:
+		box.add_child(_lbl("Week %d results" % week_num, UiKit.FONT_BODY, UiKit.COLOR_MUTED))
+	else:
+		box.add_child(_lbl("Day %d results" % day_num, UiKit.FONT_BODY, UiKit.COLOR_MUTED))
+
+	var week_events: Array = report.get("events", [])
+	if is_week and not week_events.is_empty():
+		var order_notes: Array[String] = []
+		for event in week_events:
+			var text := String(event)
+			if "Weekly" in text or "weekly" in text:
+				order_notes.append(text)
+		if not order_notes.is_empty():
+			box.add_child(_lbl("\n".join(order_notes.slice(0, 4)), UiKit.FONT_BODY, UiKit.COLOR_TEAL))
 
 	var cash_card := UiKit.make_card()
 	box.add_child(cash_card)
@@ -1421,7 +1452,7 @@ func _build_location_hub() -> void:
 	var sections := [
 		{"title": "Menu", "screen": Screen.MENU},
 		{"title": "Storage", "screen": Screen.STORAGE},
-		{"title": "Order Ingredients", "screen": Screen.ORDER, "reset_order": true},
+		{"title": "Weekly Orders", "screen": Screen.ORDER, "reset_order": true},
 		{"title": "Payables", "screen": Screen.PAYABLES},
 		{"title": "Employees", "screen": Screen.EMPLOYEES},
 		{"title": "Finances", "screen": Screen.FINANCES},
@@ -1534,10 +1565,16 @@ func _build_menu_recipe_detail(box: VBoxContainer) -> void:
 			if ingredient == null:
 				continue
 			var on_hand := 0.0
-			var ordered := 0.0
+			var weekly_line := "\nNo weekly order"
 			if location:
 				on_hand = location.stock_qty(ingredient_id)
-				ordered = GameState.pending_ordered_qty(location.id, ingredient_id)
+				var standing: StandingOrder = GameState.business.get_standing_order(location.id, ingredient_id)
+				if standing:
+					weekly_line = "\nWeekly: %.0f %s @ %s" % [
+						standing.qty_per_week,
+						ingredient.unit,
+						UiKit.money(standing.unit_cost),
+					]
 			var status_color := UiKit.COLOR_SUCCESS if on_hand + 0.001 >= need else UiKit.COLOR_WARN
 			var card := UiKit.make_card()
 			box.add_child(card)
@@ -1546,13 +1583,12 @@ func _build_menu_recipe_detail(box: VBoxContainer) -> void:
 			card_box.add_child(_lbl(ingredient.name, UiKit.FONT_CARD, UiKit.COLOR_TEXT, true))
 			card_box.add_child(_lbl(
 				"Needs %.1f %s\nOn hand: %.1f %s%s" % [
-					need, ingredient.unit, on_hand, ingredient.unit,
-					("\nOrdered: %.0f" % ordered) if ordered > 0.0 else "",
+					need, ingredient.unit, on_hand, ingredient.unit, weekly_line,
 				],
 				UiKit.FONT_BODY,
 				status_color
 			))
-			var order_btn := _btn("Order %s" % ingredient.name, true, 56)
+			var order_btn := _btn("Set Weekly Order", true, 56)
 			var ing_id := ingredient_id
 			order_btn.pressed.connect(func():
 				_open_order_for_ingredient(ing_id)
@@ -1577,7 +1613,17 @@ func _open_order_for_ingredient(ingredient_id: String) -> void:
 		return
 	_reset_order_flow()
 	_order_ingredient_id = ingredient_id
-	_order_step = 1
+	var location := _current_location()
+	var existing: StandingOrder = null
+	if location:
+		existing = GameState.business.get_standing_order(location.id, ingredient_id)
+	if existing:
+		_order_supplier_id = existing.supplier_id
+		_order_qty = existing.qty_per_week
+		_order_step = 2
+	else:
+		_order_qty = 40.0
+		_order_step = 1
 	_open(Screen.ORDER)
 
 
@@ -1590,7 +1636,7 @@ func _build_storage() -> void:
 	if location == null:
 		return
 	if location.inventory.is_empty():
-		box.add_child(_lbl("Storage is empty. Order ingredients to stock up.", UiKit.FONT_BODY, UiKit.COLOR_MUTED))
+		box.add_child(_lbl("Storage is empty. Set weekly orders to stock up.", UiKit.FONT_BODY, UiKit.COLOR_MUTED))
 		return
 
 	var totals: Dictionary = {}
@@ -1658,35 +1704,72 @@ func _build_order() -> void:
 
 
 func _build_order_pick_ingredient(box: VBoxContainer) -> void:
-	box.add_child(_lbl("Order Ingredients", UiKit.FONT_TITLE, UiKit.COLOR_HEADER, true))
-	box.add_child(_lbl("Choose an ingredient used by your current menu.", UiKit.FONT_BODY, UiKit.COLOR_MUTED))
+	box.add_child(_lbl("Weekly Orders", UiKit.FONT_TITLE, UiKit.COLOR_HEADER, true))
+	box.add_child(_lbl(
+		"Set how much of each ingredient arrives each week, at a locked unit price. Schedules fire when you Advance Week.",
+		UiKit.FONT_BODY,
+		UiKit.COLOR_MUTED
+	))
 
 	var ingredients := GameState.menu_ingredients()
 	if ingredients.is_empty():
-		box.add_child(_lbl("Unlock menu items before ordering ingredients.", UiKit.FONT_BODY, UiKit.COLOR_WARN))
+		box.add_child(_lbl("Unlock menu items before setting weekly orders.", UiKit.FONT_BODY, UiKit.COLOR_WARN))
 		return
 
 	var location := _current_location()
+	var weekly_total := 0.0
+	if location:
+		for standing in GameState.business.standing_orders_for(location.id):
+			weekly_total += standing.weekly_total()
+		if weekly_total > 0.0:
+			box.add_child(_lbl(
+				"Active weekly spend: %s" % UiKit.money(weekly_total),
+				UiKit.FONT_CARD,
+				UiKit.COLOR_TEAL,
+				true
+			))
+
 	for ingredient in ingredients:
 		var on_hand := 0.0
-		var ordered := 0.0
+		var label := ingredient.name
 		if location:
 			on_hand = location.stock_qty(ingredient.id)
-			ordered = GameState.pending_ordered_qty(location.id, ingredient.id)
-		var label := "%s\nOn hand: %.0f %s" % [ingredient.name, on_hand, ingredient.unit]
-		if ordered > 0.0:
-			label += "   Ordered: %.0f" % ordered
-		var btn := _btn(label, false, 88)
+			var standing: StandingOrder = GameState.business.get_standing_order(location.id, ingredient.id)
+			if standing:
+				var supplier: SupplierDef = Catalog.get_supplier(standing.supplier_id)
+				var supplier_name := supplier.name if supplier else standing.supplier_id
+				label = "%s\n%.0f %s/wk @ %s  (%s)\nOn hand: %.0f %s" % [
+					ingredient.name,
+					standing.qty_per_week,
+					ingredient.unit,
+					UiKit.money(standing.unit_cost),
+					supplier_name,
+					on_hand,
+					ingredient.unit,
+				]
+			else:
+				label = "%s\nNo weekly order\nOn hand: %.0f %s" % [ingredient.name, on_hand, ingredient.unit]
+		var btn := _btn(label, false, 110)
 		var ingredient_id: String = ingredient.id
 		btn.pressed.connect(func():
 			_order_ingredient_id = ingredient_id
 			_order_supplier_id = ""
-			_order_step = 1
+			var existing: StandingOrder = null
+			var loc := _current_location()
+			if loc:
+				existing = GameState.business.get_standing_order(loc.id, ingredient_id)
+			if existing:
+				_order_supplier_id = existing.supplier_id
+				_order_qty = existing.qty_per_week
+				_order_step = 2
+			else:
+				_order_qty = 40.0
+				_order_step = 1
 			_render(Screen.ORDER)
 		)
 		box.add_child(btn)
 
-	var starter := _btn("Order Starter Stock Pack", false, 68)
+	var starter := _btn("Set Starter Weekly Pack (40/wk each)", false, 72)
 	starter.pressed.connect(_on_starter_pack)
 	box.add_child(starter)
 
@@ -1699,7 +1782,7 @@ func _build_order_pick_supplier(box: VBoxContainer) -> void:
 		return
 
 	box.add_child(_lbl(ingredient.name, UiKit.FONT_TITLE, UiKit.COLOR_HEADER, true))
-	box.add_child(_lbl("Choose where to place the order.", UiKit.FONT_BODY, UiKit.COLOR_MUTED))
+	box.add_child(_lbl("Choose a supplier for this weekly schedule.", UiKit.FONT_BODY, UiKit.COLOR_MUTED))
 
 	var vendors := GameState.order_vendors()
 	if vendors.is_empty():
@@ -1707,12 +1790,11 @@ func _build_order_pick_supplier(box: VBoxContainer) -> void:
 		return
 
 	for supplier in vendors:
-		var sample := GameState.quote_ingredient_order(supplier.id, ingredient.id, 20.0)
+		var sample := GameState.quote_ingredient_order(supplier.id, ingredient.id, 40.0)
 		var btn := _btn(
-			"%s\nPay in %d days  •  Arrives in %d days\nSample 20 %s: %s (%s each)" % [
+			"%s\nPay terms: %d days\nSample 40 %s/wk: %s (%s each)" % [
 				supplier.name,
 				supplier.term_days,
-				int(sample.get("arrives_in_days", 1)),
 				ingredient.unit,
 				UiKit.money(float(sample.get("total", 0.0))),
 				UiKit.money(float(sample.get("unit_cost", 0.0))),
@@ -1723,7 +1805,8 @@ func _build_order_pick_supplier(box: VBoxContainer) -> void:
 		var supplier_id: String = supplier.id
 		btn.pressed.connect(func():
 			_order_supplier_id = supplier_id
-			_order_qty = 20.0
+			if _order_qty <= 0.0:
+				_order_qty = 40.0
 			_order_step = 2
 			_render(Screen.ORDER)
 		)
@@ -1738,13 +1821,13 @@ func _build_order_quantity(box: VBoxContainer) -> void:
 		return
 
 	box.add_child(_lbl(String(quote["ingredient_name"]), UiKit.FONT_TITLE, UiKit.COLOR_HEADER, true))
-	box.add_child(_lbl("Ordering from %s" % String(quote["supplier_name"]), UiKit.FONT_BODY, UiKit.COLOR_MUTED))
+	box.add_child(_lbl("Weekly schedule from %s" % String(quote["supplier_name"]), UiKit.FONT_BODY, UiKit.COLOR_MUTED))
 
 	var tiers_card := UiKit.make_card()
 	box.add_child(tiers_card)
 	var tiers_box := UiKit.make_vbox(8)
 	tiers_card.add_child(tiers_box)
-	tiers_box.add_child(_lbl("Volume Pricing", UiKit.FONT_SECTION, UiKit.COLOR_HEADER, true))
+	tiers_box.add_child(_lbl("Volume Pricing (locks with schedule)", UiKit.FONT_SECTION, UiKit.COLOR_HEADER, true))
 	for row in quote.get("tier_rows", []):
 		var mark := ">" if bool(row.get("active", false)) else " "
 		var color := UiKit.COLOR_TEAL if bool(row.get("active", false)) else UiKit.COLOR_TEXT
@@ -1755,32 +1838,52 @@ func _build_order_quantity(box: VBoxContainer) -> void:
 			bool(row.get("active", false))
 		))
 
-	box.add_child(_lbl("Quantity", UiKit.FONT_MUTED, UiKit.COLOR_MUTED))
-	_order_qty_label = _lbl("Selected: %.0f %s" % [_order_qty, String(quote["unit"])], UiKit.FONT_CARD, UiKit.COLOR_TEXT, true)
+	box.add_child(_lbl("Amount per week", UiKit.FONT_MUTED, UiKit.COLOR_MUTED))
+	_order_qty_label = _lbl(
+		"%.0f %s / week" % [_order_qty, String(quote["unit"])],
+		UiKit.FONT_CARD,
+		UiKit.COLOR_TEXT,
+		true
+	)
 	box.add_child(_order_qty_label)
 	_order_slider = UiKit.make_slider(1, 200, _order_qty, 1)
 	_order_slider.value_changed.connect(_on_order_qty_changed)
 	box.add_child(_order_slider)
-	box.add_child(_lbl("Drag to set quantity (1-200)", UiKit.FONT_MUTED, UiKit.COLOR_MUTED))
+	box.add_child(_lbl("Drag to set weekly quantity (1-200)", UiKit.FONT_MUTED, UiKit.COLOR_MUTED))
 
 	_order_tier_label = _lbl("Current tier: %s" % String(quote["tier_label"]), UiKit.FONT_BODY, UiKit.COLOR_TEAL, true)
 	box.add_child(_order_tier_label)
 	box.add_child(_lbl(
-		"Pay terms: %d days | Delivery in about %d days" % [int(quote["term_days"]), int(quote["arrives_in_days"])],
+		"Pay terms: %d days  •  Delivered early each week" % int(quote["term_days"]),
 		UiKit.FONT_BODY,
 		UiKit.COLOR_MUTED
 	))
 	_order_total_label = _lbl(
-		"Unit %s   |   Total %s" % [UiKit.money(float(quote["unit_cost"])), UiKit.money(float(quote["total"]))],
+		"%.0f / week at %s  =  %s / week" % [
+			float(quote["qty"]),
+			UiKit.money(float(quote["unit_cost"])),
+			UiKit.money(float(quote["total"])),
+		],
 		UiKit.FONT_CARD,
 		UiKit.COLOR_HEADER,
 		true
 	)
 	box.add_child(_order_total_label)
 
-	var place := _btn("Review & Place Order", true, 72)
+	var place := _btn("Review Weekly Schedule", true, 72)
 	place.pressed.connect(_on_place_order)
 	box.add_child(place)
+
+	var location := _current_location()
+	if location and GameState.business.get_standing_order(location.id, _order_ingredient_id):
+		var cancel := UiKit.make_ghost_button("Cancel Weekly Order", 56)
+		cancel.pressed.connect(func():
+			GameState.cancel_weekly_order(location.id, _order_ingredient_id)
+			GameState.save_game()
+			_reset_order_flow()
+			_render(Screen.ORDER)
+		)
+		box.add_child(cancel)
 
 
 func _on_order_qty_changed(value: float) -> void:
@@ -1790,7 +1893,7 @@ func _on_order_qty_changed(value: float) -> void:
 		return
 	if _order_qty_label and is_instance_valid(_order_qty_label):
 		_order_qty_label.text = UiKit.wrap_text(
-			"Selected: %.0f %s" % [float(quote["qty"]), String(quote["unit"])],
+			"%.0f %s / week" % [float(quote["qty"]), String(quote["unit"])],
 			_text_width(),
 			UiKit.FONT_CARD
 		)
@@ -1802,7 +1905,11 @@ func _on_order_qty_changed(value: float) -> void:
 		)
 	if _order_total_label and is_instance_valid(_order_total_label):
 		_order_total_label.text = UiKit.wrap_text(
-			"Unit %s   |   Total %s" % [UiKit.money(float(quote["unit_cost"])), UiKit.money(float(quote["total"]))],
+			"%.0f / week at %s  =  %s / week" % [
+				float(quote["qty"]),
+				UiKit.money(float(quote["unit_cost"])),
+				UiKit.money(float(quote["total"])),
+			],
 			_text_width(),
 			UiKit.FONT_CARD
 		)
@@ -1820,7 +1927,7 @@ func _on_place_order() -> void:
 		_order_qty = roundf(_order_slider.value)
 	var quote := GameState.quote_ingredient_order(_order_supplier_id, _order_ingredient_id, _order_qty)
 	if quote.is_empty():
-		_on_message("Could not build that order.")
+		_on_message("Could not build that weekly schedule.")
 		return
 	_show_order_confirm_popup(quote)
 
@@ -1865,14 +1972,22 @@ func _show_order_confirm_popup(quote: Dictionary) -> void:
 
 	var box := UiKit.make_vbox(12)
 	panel.add_child(box)
-	box.add_child(_lbl("Confirm Order", UiKit.FONT_TITLE, UiKit.COLOR_HEADER, true))
+	box.add_child(_lbl("Confirm Weekly Order", UiKit.FONT_TITLE, UiKit.COLOR_HEADER, true))
 	box.add_child(_lbl(String(quote["ingredient_name"]), UiKit.FONT_SECTION, UiKit.COLOR_TEXT, true))
 	box.add_child(_lbl("Supplier: %s" % String(quote["supplier_name"]), UiKit.FONT_BODY, UiKit.COLOR_MUTED))
-	box.add_child(_lbl("Quantity: %.0f %s" % [float(quote["qty"]), String(quote["unit"])], UiKit.FONT_BODY, UiKit.COLOR_TEXT))
-	box.add_child(_lbl("Tier: %s  (%s each)" % [String(quote["tier_label"]), UiKit.money(float(quote["unit_cost"]))], UiKit.FONT_BODY, UiKit.COLOR_TEAL))
-	box.add_child(_lbl("Total: %s" % UiKit.money(float(quote["total"])), UiKit.FONT_CARD, UiKit.COLOR_HEADER, true))
 	box.add_child(_lbl(
-		"Payable due in %d days | Arrives in about %d days" % [int(quote["term_days"]), int(quote["arrives_in_days"])],
+		"%.0f %s per week at %s" % [
+			float(quote["qty"]),
+			String(quote["unit"]),
+			UiKit.money(float(quote["unit_cost"])),
+		],
+		UiKit.FONT_BODY,
+		UiKit.COLOR_TEXT
+	))
+	box.add_child(_lbl("Tier: %s" % String(quote["tier_label"]), UiKit.FONT_BODY, UiKit.COLOR_TEAL))
+	box.add_child(_lbl("Weekly cost: %s" % UiKit.money(float(quote["total"])), UiKit.FONT_CARD, UiKit.COLOR_HEADER, true))
+	box.add_child(_lbl(
+		"Fires automatically each Advance Week. Payable terms: %d days." % int(quote["term_days"]),
 		UiKit.FONT_BODY,
 		UiKit.COLOR_MUTED
 	))
@@ -1882,22 +1997,28 @@ func _show_order_confirm_popup(quote: Dictionary) -> void:
 	var ingredient_id := _order_ingredient_id
 	var qty := float(quote["qty"])
 
-	var confirm := _btn("Confirm Order", true, 68)
+	var confirm := _btn("Set Weekly Order", true, 68)
 	var cancel := UiKit.make_ghost_button("Cancel", 56)
 	confirm.pressed.connect(func():
 		_ignore_state_changed = true
-		var ok := GameState.order_ingredients(location_id, supplier_id, ingredient_id, qty)
+		var ok := GameState.set_weekly_order(location_id, supplier_id, ingredient_id, qty)
 		_ignore_state_changed = false
 		if is_instance_valid(overlay):
 			overlay.queue_free()
 		_order_overlay = null
 		if ok:
 			GameState.save_game()
-			_on_message("Order placed: %s x%.0f (pending delivery)." % [String(quote["ingredient_name"]), qty])
+			_on_message(
+				"Weekly order set: %s x%.0f/wk at %s." % [
+					String(quote["ingredient_name"]),
+					qty,
+					UiKit.money(float(quote["unit_cost"])),
+				]
+			)
 			_reset_order_flow()
 			_render(Screen.ORDER)
 		else:
-			_on_message("Order failed. Check supplier credit requirements.")
+			_on_message("Could not set weekly order. Check supplier credit requirements.")
 	)
 	cancel.pressed.connect(func():
 		if is_instance_valid(overlay):
@@ -1923,9 +2044,9 @@ func _on_starter_pack() -> void:
 		_toast.text = "No menu ingredients to order."
 		return
 	for ingredient in ingredients:
-		GameState.order_ingredients(location.id, supplier.id, ingredient.id, 40.0)
+		GameState.set_weekly_order(location.id, supplier.id, ingredient.id, 40.0)
 	GameState.save_game()
-	_toast.text = "Starter stock ordered for your menu ingredients."
+	_toast.text = "Starter weekly orders set (40/wk of each menu ingredient)."
 
 
 
