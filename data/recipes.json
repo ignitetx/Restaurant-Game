@@ -1,0 +1,85 @@
+[
+  {
+    "id": "classic_burger",
+    "name": "Classic Burger",
+    "description": "Beef patty, bun, cheese, tomato, and sauces.",
+    "cook_ticks": 10,
+    "base_popularity": 55,
+    "default_price": 11.99,
+    "is_starter": true,
+    "components": [
+      {"ingredient_id": "beef_patty", "qty": 1},
+      {"ingredient_id": "burger_bun", "qty": 1},
+      {"ingredient_id": "cheddar_slice", "qty": 1},
+      {"ingredient_id": "tomato", "qty": 2},
+      {"ingredient_id": "lettuce", "qty": 1},
+      {"ingredient_id": "ketchup", "qty": 1},
+      {"ingredient_id": "mayo", "qty": 1}
+    ]
+  },
+  {
+    "id": "burger_fries_plate",
+    "name": "Burger & Fries",
+    "description": "Classic burger served with a side of fries.",
+    "cook_ticks": 14,
+    "base_popularity": 58,
+    "default_price": 14.99,
+    "is_starter": true,
+    "components": [
+      {"ingredient_id": "beef_patty", "qty": 1},
+      {"ingredient_id": "burger_bun", "qty": 1},
+      {"ingredient_id": "cheddar_slice", "qty": 1},
+      {"ingredient_id": "tomato", "qty": 2},
+      {"ingredient_id": "lettuce", "qty": 1},
+      {"ingredient_id": "ketchup", "qty": 1},
+      {"ingredient_id": "mayo", "qty": 1},
+      {"ingredient_id": "fries", "qty": 8}
+    ]
+  },
+  {
+    "id": "pasta_marinara",
+    "name": "Pasta Marinara",
+    "description": "Pasta with marinara and mozzarella. Shares pantry staples with other starters.",
+    "cook_ticks": 12,
+    "base_popularity": 52,
+    "default_price": 12.49,
+    "is_starter": true,
+    "components": [
+      {"ingredient_id": "pasta", "qty": 8},
+      {"ingredient_id": "marinara", "qty": 6},
+      {"ingredient_id": "mozzarella", "qty": 2},
+      {"ingredient_id": "tomato", "qty": 1},
+      {"ingredient_id": "butter", "qty": 1}
+    ]
+  },
+  {
+    "id": "grilled_chicken_plate",
+    "name": "Grilled Chicken Plate",
+    "description": "Chicken breast with rice and broccoli.",
+    "cook_ticks": 16,
+    "base_popularity": 60,
+    "default_price": 15.99,
+    "is_starter": false,
+    "purchase_cost": 2500.0,
+    "components": [
+      {"ingredient_id": "chicken_breast", "qty": 1},
+      {"ingredient_id": "rice", "qty": 8},
+      {"ingredient_id": "broccoli", "qty": 6},
+      {"ingredient_id": "butter", "qty": 1}
+    ]
+  },
+  {
+    "id": "cheesy_fries",
+    "name": "Cheesy Fries",
+    "description": "Fries topped with melted cheddar.",
+    "cook_ticks": 6,
+    "base_popularity": 48,
+    "default_price": 6.99,
+    "is_starter": false,
+    "purchase_cost": 800.0,
+    "components": [
+      {"ingredient_id": "fries", "qty": 10},
+      {"ingredient_id": "cheddar_slice", "qty": 2}
+    ]
+  }
+]

@@ -1,0 +1,21 @@
+# Godot 4+
+.godot/
+*.translation
+
+# Import artifacts
+.import/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Exports
+export/
+builds/
+*.apk
+*.aab
+*.ipa
+*.exe
+*.pck

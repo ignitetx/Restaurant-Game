@@ -1,0 +1,122 @@
+[
+  {
+    "id": "beef_patty",
+    "name": "Beef Patty",
+    "unit": "each",
+    "category": "frozen_meat",
+    "spoil_days": 45,
+    "catalog_unit_cost": 1.25
+  },
+  {
+    "id": "burger_bun",
+    "name": "Burger Bun",
+    "unit": "each",
+    "category": "dry",
+    "spoil_days": 14,
+    "catalog_unit_cost": 0.35
+  },
+  {
+    "id": "cheddar_slice",
+    "name": "Cheddar Slice",
+    "unit": "each",
+    "category": "dairy",
+    "spoil_days": 21,
+    "catalog_unit_cost": 0.28
+  },
+  {
+    "id": "tomato",
+    "name": "Tomato",
+    "unit": "each",
+    "category": "produce",
+    "spoil_days": 5,
+    "catalog_unit_cost": 0.45
+  },
+  {
+    "id": "lettuce",
+    "name": "Lettuce",
+    "unit": "oz",
+    "category": "produce",
+    "spoil_days": 4,
+    "catalog_unit_cost": 0.12
+  },
+  {
+    "id": "ketchup",
+    "name": "Ketchup",
+    "unit": "oz",
+    "category": "dry",
+    "spoil_days": 180,
+    "catalog_unit_cost": 0.05
+  },
+  {
+    "id": "mayo",
+    "name": "Mayo",
+    "unit": "oz",
+    "category": "dairy",
+    "spoil_days": 45,
+    "catalog_unit_cost": 0.06
+  },
+  {
+    "id": "fries",
+    "name": "French Fries",
+    "unit": "oz",
+    "category": "frozen_produce",
+    "spoil_days": 60,
+    "catalog_unit_cost": 0.08
+  },
+  {
+    "id": "pasta",
+    "name": "Pasta",
+    "unit": "oz",
+    "category": "dry",
+    "spoil_days": 365,
+    "catalog_unit_cost": 0.04
+  },
+  {
+    "id": "marinara",
+    "name": "Marinara Sauce",
+    "unit": "oz",
+    "category": "dry",
+    "spoil_days": 90,
+    "catalog_unit_cost": 0.07
+  },
+  {
+    "id": "mozzarella",
+    "name": "Mozzarella",
+    "unit": "oz",
+    "category": "dairy",
+    "spoil_days": 14,
+    "catalog_unit_cost": 0.22
+  },
+  {
+    "id": "chicken_breast",
+    "name": "Chicken Breast",
+    "unit": "each",
+    "category": "fresh_meat",
+    "spoil_days": 4,
+    "catalog_unit_cost": 2.10
+  },
+  {
+    "id": "rice",
+    "name": "Rice",
+    "unit": "oz",
+    "category": "dry",
+    "spoil_days": 365,
+    "catalog_unit_cost": 0.03
+  },
+  {
+    "id": "broccoli",
+    "name": "Broccoli",
+    "unit": "oz",
+    "category": "produce",
+    "spoil_days": 5,
+    "catalog_unit_cost": 0.10
+  },
+  {
+    "id": "butter",
+    "name": "Butter",
+    "unit": "oz",
+    "category": "dairy",
+    "spoil_days": 30,
+    "catalog_unit_cost": 0.15
+  }
+]

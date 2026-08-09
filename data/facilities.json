@@ -1,0 +1,35 @@
+[
+  {
+    "id": "corner_cafe",
+    "name": "Corner Cafe Spot",
+    "description": "Small kitchen, modest seating, decent foot traffic.",
+    "kitchen_capacity": 2,
+    "table_count": 8,
+    "storefront_value": 1.1,
+    "buildout_cost": 25000.0,
+    "buildout_days": 7,
+    "monthly_rent": 3500.0
+  },
+  {
+    "id": "main_street_bistro",
+    "name": "Main Street Bistro",
+    "description": "Balanced kitchen and dining room with strong walk-up traffic.",
+    "kitchen_capacity": 4,
+    "table_count": 16,
+    "storefront_value": 1.35,
+    "buildout_cost": 55000.0,
+    "buildout_days": 14,
+    "monthly_rent": 6500.0
+  },
+  {
+    "id": "plaza_grill",
+    "name": "Plaza Grill",
+    "description": "Larger footprint, more cooks, more tables, premium rent.",
+    "kitchen_capacity": 6,
+    "table_count": 28,
+    "storefront_value": 1.55,
+    "buildout_cost": 90000.0,
+    "buildout_days": 21,
+    "monthly_rent": 11000.0
+  }
+]

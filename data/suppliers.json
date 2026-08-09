@@ -1,0 +1,26 @@
+[
+  {
+    "id": "fresh_first",
+    "name": "Fresh First Foods",
+    "min_credit": 620,
+    "price_multiplier": 0.95,
+    "term_days": 5,
+    "reliability": 0.98
+  },
+  {
+    "id": "metro_grocers",
+    "name": "Metro Grocers",
+    "min_credit": 540,
+    "price_multiplier": 1.0,
+    "term_days": 14,
+    "reliability": 0.95
+  },
+  {
+    "id": "easy_credit_wholesale",
+    "name": "Easy Credit Wholesale",
+    "min_credit": 480,
+    "price_multiplier": 1.12,
+    "term_days": 30,
+    "reliability": 0.9
+  }
+]

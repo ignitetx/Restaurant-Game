@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.gd text eol=lf encoding=utf-8
+*.tscn text eol=lf encoding=utf-8
+*.godot text eol=lf encoding=utf-8
+*.json text eol=lf encoding=utf-8
