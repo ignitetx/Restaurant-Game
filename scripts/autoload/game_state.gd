@@ -559,16 +559,18 @@ func place_weekly_standing_orders() -> Array:
 			true
 		)
 		var ingredient: IngredientDef = Catalog.get_ingredient(order.ingredient_id)
-		var name := ingredient.name if ingredient else order.ingredient_id
+		var ingredient_name: String = order.ingredient_id
+		if ingredient:
+			ingredient_name = ingredient.name
 		if ok:
 			placed += 1
 			events.append(
 				"Weekly delivery queued: %s x%.0f @ $%.2f ($%.2f)."
-				% [name, order.qty_per_week, order.unit_cost, order.weekly_total()]
+				% [ingredient_name, order.qty_per_week, order.unit_cost, order.weekly_total()]
 			)
 		else:
 			failed += 1
-			events.append("Weekly order blocked for %s (credit/supplier)." % name)
+			events.append("Weekly order blocked for %s (credit/supplier)." % ingredient_name)
 	if placed > 0:
 		events.append("Placed %d weekly standing order(s)." % placed)
 	if failed > 0:
@@ -941,14 +943,19 @@ func build_stock_alerts() -> Dictionary:
 				var on_hand: float = location.stock_qty(ingredient_id)
 				var incoming := pending_ordered_qty(location.id, ingredient_id)
 				# Standing weekly qty also covers next week's plan.
-				var standing := business.get_standing_order(location.id, ingredient_id)
-				var standing_qty := standing.qty_per_week if standing else 0.0
+				var standing: StandingOrder = business.get_standing_order(location.id, ingredient_id)
+				var standing_qty: float = standing.qty_per_week if standing else 0.0
 				if on_hand + incoming + standing_qty + 0.001 < need:
 					var ingredient: IngredientDef = Catalog.get_ingredient(ingredient_id)
+					var missing_name: String = ingredient_id
+					var missing_unit: String = ""
+					if ingredient:
+						missing_name = ingredient.name
+						missing_unit = ingredient.unit
 					missing.append({
 						"ingredient_id": ingredient_id,
-						"ingredient_name": ingredient.name if ingredient else ingredient_id,
-						"unit": ingredient.unit if ingredient else "",
+						"ingredient_name": missing_name,
+						"unit": missing_unit,
 						"on_hand": snappedf(on_hand, 0.1),
 						"need_for_week": snappedf(need, 0.1),
 						"need_for_2_days": snappedf(need, 0.1),
